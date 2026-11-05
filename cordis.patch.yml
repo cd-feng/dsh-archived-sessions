@@ -1,0 +1,16 @@
+# dsh-archived-sessions — DSH bundle patch
+#
+# 把插件的 Host 半侧挂进当前 profile 的配置树；Web 半侧由 package.json 的
+# dsh.client 声明，宿主按它自动组装浏览器 bundle，这里不用写。
+#
+# 安装（不要手改 profile 的 patch）：
+#   通过 plugin_manager 的 install_bundle 指向本目录
+- insert:
+    - id: dsh-archived-sessions
+      name: dsh-archived-sessions
+      # 可选覆盖项（不写就用默认值）：
+      # config:
+      #   sessionsRoot: /Users/you/.dsh/sessions
+      #   projectCacheRoot: /Users/you/.dsh/storages/session_projcache/sessions
+      #   maxBatch: 500
+      #   keepEmptyProjectDirs: false

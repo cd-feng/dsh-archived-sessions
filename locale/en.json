@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Archived Session Cleanup",
+    "description": "List archived sessions, preview the space they hold, and permanently delete their logs, projection cache and workspace references after an explicit confirmation."
+  }
+}

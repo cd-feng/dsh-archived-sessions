@@ -1,0 +1,58 @@
+{
+  "name": "dsh-archived-sessions",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Clean up archived Sessions for DeepSeek Harness: list them, preview the released space, and permanently delete their logs, projection-cache rows and workspace references after an explicit confirmation.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cd-feng/dsh-archived-sessions.git"
+  },
+  "homepage": "https://github.com/cd-feng/dsh-archived-sessions#readme",
+  "bugs": {
+    "url": "https://github.com/cd-feng/dsh-archived-sessions/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "sessions",
+    "archive",
+    "cleanup"
+  ],
+  "main": "index.js",
+  "scripts": {
+    "test": "node test/smoke.mjs && node test/client-smoke.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "author": "cd-feng"
+}
