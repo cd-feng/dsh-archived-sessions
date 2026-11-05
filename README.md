@@ -41,8 +41,15 @@ DeepSeek Harness 插件：在 **设置 → 归档会话** 里列出所有已归�
 
 ## 安装
 
-通过 Harness 的 `plugin_manager` 的 `install_bundle` 指向本目录（不要手改 profile 的
-`package.json` / `cordis.patch.yml`）。
+从 GitHub 克隆后，通过 Harness 的 `plugin_manager` 的 `install_bundle` 指向克隆目录
+（不要手改 profile 的 `package.json` / `cordis.patch.yml`）：
+
+```bash
+git clone https://github.com/cd-feng/dsh-archived-sessions.git
+```
+
+本插件只依赖 Harness 公开 API，没有 npm 依赖；`package.json` 里的 `dsh.bundle.patch`
+与 `dsh.client` 就是宿主识别它的标准入口。
 
 ## 二次确认界面
 
