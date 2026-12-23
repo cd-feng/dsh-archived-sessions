@@ -1,6 +1,6 @@
 {
   "name": "dsh-archived-sessions",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "Clean up archived Sessions for DeepSeek Harness: list them, preview the released space, and permanently delete their logs, projection-cache rows and workspace references after an explicit confirmation.",
@@ -37,16 +37,15 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=24.9"
+    "node": ">=24.9",
+    "dsh": "^0.3.0-rc.4"
   },
   "dsh": {
-    "engines": {
-      "dsh": ">=0.2.2-rc.1"
-    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

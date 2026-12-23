@@ -24,11 +24,7 @@
  *   - 真实删除要求 confirm=true；默认永远 dry-run
  *   - 不注册 agent 工具：删除用户历史是 user-only 授权，不给模型递刀
  *
- * 兼容性：
- *   - `connection` 不 inject：某些宿主在插件 apply 之后才注册它，Cordis 4 里读
- *     未注入属性会抛，所以按请求 ctx.get('connection') 现取（与 dsh-chat-manager 同策略）。
- *   - 路由同时挂在 /plugins/dsh-archived-sessions 与历史裸路径 /archived-sessions：
- *     新路径要求确认头，旧路径保持宽容，方便旧页面平滑过渡。
+ * 路由认证交给 WebServer 的 auth: 'required'，所有删除请求还要带确认头和 JSON。
  */
 
 import fs from 'node:fs'
@@ -37,11 +33,9 @@ import os from 'node:os'
 import path from 'node:path'
 
 const name = 'dsh-archived-sessions'
-// connection 不在此列：见文件头「兼容性」。
 const inject = ['webServer']
 
 const ROUTE_BASE = '/plugins/dsh-archived-sessions'
-const LEGACY_ROUTE_BASE = '/archived-sessions'
 const CONFIRMATION_HEADER = 'x-dsh-archived-sessions-confirmation'
 const CONFIRMATION_VALUE = 'purge'
 // 批量最大 500 个 id，128KB 足以容纳最坏情况下的请求体。
@@ -871,23 +865,6 @@ function sendFailure(res, statusCode, code, message) {
   sendJson(res, statusCode, { ok: false, error: message, code })
 }
 
-/**
- * 宿主浏览器信任栅栏。`connection` 每次现取，兼容晚注册它的宿主。
- * @returns {number | undefined} 拒绝状态码；undefined 表示放行。
- */
-function rejectionStatus(ctx, req) {
-  try {
-    const connection = service(ctx, 'connection')
-    if (!connection || typeof connection.requestRejection !== 'function') return undefined
-    const code = connection.requestRejection(req)
-    if (code === undefined || code === null || code === false) return undefined
-    return typeof code === 'number' ? code : 403
-  } catch (err) {
-    /* 栅栏自身异常时放行给 handler，由 handler 决定；不在这里制造 500 */
-    return undefined
-  }
-}
-
 function readBody(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let size = 0
@@ -906,26 +883,19 @@ function readBody(req, limit = MAX_BODY_BYTES) {
   })
 }
 
-function acceptPost(req, res, ctx, { requireConfirmation }) {
+function acceptPost(req, res) {
   if (req.method !== 'POST') {
     sendFailure(res, 405, 'method-not-allowed', '只接受 POST')
     return false
   }
-  const rejection = rejectionStatus(ctx, req)
-  if (rejection !== undefined) {
-    sendFailure(res, rejection === 401 ? 401 : 403, 'forbidden', '请求未通过宿主认证。')
+  if (req.headers[CONFIRMATION_HEADER] !== CONFIRMATION_VALUE) {
+    sendFailure(res, 403, 'missing-confirmation', '缺少删除确认标记。')
     return false
   }
-  if (requireConfirmation) {
-    if (req.headers[CONFIRMATION_HEADER] !== CONFIRMATION_VALUE) {
-      sendFailure(res, 403, 'missing-confirmation', '缺少删除确认标记。')
-      return false
-    }
-    const contentType = req.headers['content-type']
-    if (typeof contentType !== 'string' || !contentType.toLowerCase().startsWith('application/json')) {
-      sendFailure(res, 415, 'unsupported-media-type', '请求必须使用 JSON。')
-      return false
-    }
+  const contentType = req.headers['content-type']
+  if (typeof contentType !== 'string' || !contentType.toLowerCase().startsWith('application/json')) {
+    sendFailure(res, 415, 'unsupported-media-type', '请求必须使用 JSON。')
+    return false
   }
   return true
 }
@@ -957,11 +927,6 @@ function createListHandler(ctx, config) {
       sendFailure(res, 405, 'method-not-allowed', '只接受 GET')
       return
     }
-    const rejection = rejectionStatus(ctx, req)
-    if (rejection !== undefined) {
-      sendFailure(res, rejection === 401 ? 401 : 403, 'forbidden', '请求未通过宿主认证。')
-      return
-    }
     const { archive, sessions } = await previewAll(ctx, config)
     sendJson(res, 200, {
       ok: true,
@@ -975,9 +940,9 @@ function createListHandler(ctx, config) {
 }
 
 /** dry-run 预览或真实删除。 */
-function createPurgeHandler(ctx, config, { requireConfirmation }) {
+function createPurgeHandler(ctx, config) {
   return async (req, res) => {
-    if (!acceptPost(req, res, ctx, { requireConfirmation })) return
+    if (!acceptPost(req, res)) return
 
     const body = await readJsonBody(req, res)
     if (body === undefined) return
@@ -1063,6 +1028,7 @@ function apply(ctx, rawConfig) {
     const dispose = webServer.register({
       kind: 'exact',
       path: pathname,
+      auth: 'required',
       handler: async (req, res) => {
         try {
           await handler(req, res)
@@ -1079,15 +1045,10 @@ function apply(ctx, rawConfig) {
   }
 
   const listHandler = createListHandler(ctx, config)
-  /* 新路径：要求确认头与 JSON content-type。 */
-  const strictPurge = createPurgeHandler(ctx, config, { requireConfirmation: true })
-  /* 旧路径：保持宽容，避免已加载的旧页面在整页刷新前失效。 */
-  const legacyPurge = createPurgeHandler(ctx, config, { requireConfirmation: false })
+  const purgeHandler = createPurgeHandler(ctx, config)
 
   route(`${ROUTE_BASE}/list`, listHandler)
-  route(`${ROUTE_BASE}/purge`, strictPurge)
-  route(`${LEGACY_ROUTE_BASE}/list`, listHandler)
-  route(`${LEGACY_ROUTE_BASE}/purge`, legacyPurge)
+  route(`${ROUTE_BASE}/purge`, purgeHandler)
 
   ctx.effect(() => () => {
     for (const dispose of disposers) {

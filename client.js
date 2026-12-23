@@ -4,7 +4,8 @@
  * 手写 ModuleLoader bundle，无需构建。加载 id 必须等于包名（loader entry 名），
  * 否则宿主会报 "loaded without registering dsh-archived-sessions"。
  *
- * 页面只做三件事：读清单、勾选、二次确认后调 Host 的 /archived-sessions/purge。
+ * 页面只做三件事：读清单、勾选、二次确认后调 Host 的
+ * /plugins/dsh-archived-sessions/purge。
  * 所有删除逻辑都在 Host 半侧，这里不重复实现。
  */
 window.__ModuleLoader__.load({
@@ -13,12 +14,10 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
 
-    /* 新路由带命名空间并要求确认头；探测到 404 时回退到历史裸路径。 */
+    /* 删除路由始终要求确认头；客户端不再回退到历史裸路径。 */
     const API = '/plugins/dsh-archived-sessions'
-    const LEGACY_API = '/archived-sessions'
     const CONFIRMATION_HEADER = 'x-dsh-archived-sessions-confirmation'
     const CONFIRMATION_VALUE = 'purge'
-    let apiBase = API
 
     /* ── 文案 ────────────────────────────────────────────────────────────── */
     const ZH = {
@@ -113,7 +112,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ── 数据访问 ────────────────────────────────────────────────────────── */
-    async function rawRequest(base, pathname, options) {
+    async function rawRequest(pathname, options) {
       const init = { headers: { Accept: 'application/json' }, cache: 'no-store' }
       if (options && options.body !== undefined) {
         init.method = 'POST'
@@ -121,7 +120,7 @@ window.__ModuleLoader__.load({
         init.headers[CONFIRMATION_HEADER] = CONFIRMATION_VALUE
         init.body = JSON.stringify(options.body)
       }
-      const response = await fetch(base + pathname, init)
+      const response = await fetch(API + pathname, init)
       let payload = null
       try {
         payload = await response.json()
@@ -132,12 +131,7 @@ window.__ModuleLoader__.load({
     }
 
     async function request(pathname, options) {
-      let { response, payload } = await rawRequest(apiBase, pathname, options)
-      /* 新路由未注册（旧版 Host）时回退到历史路径。 */
-      if (response.status === 404 && apiBase !== LEGACY_API) {
-        apiBase = LEGACY_API
-        ;({ response, payload } = await rawRequest(apiBase, pathname, options))
-      }
+      const { response, payload } = await rawRequest(pathname, options)
       if (!response.ok || !payload || payload.ok !== true) {
         const detail = payload && payload.error
         const message = typeof detail === 'string'

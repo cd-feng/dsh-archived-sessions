@@ -68,11 +68,14 @@ Desktop；只有切换设置页不保证加载新代码。
 ## 自测
 
 ```bash
-node test/smoke.mjs         # 临时目录 + 假 ctx，覆盖删除语义，46 项断言
+node test/smoke.mjs         # 临时目录 + 假 ctx，覆盖删除语义，49 项断言
 node test/client-smoke.mjs  # 假 ModuleLoader/React/Slots，验证 bundle 加载与注册，18 项断言
+ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" test/integration-0.3.mjs
+                             # 用真实 DSH 0.3 JSONL 后端跑 list → dry-run → purge
 ```
 
 两个脚本都不接触真实 `~/.dsh`，也不依赖运行中的 Harness。
+第三条集成测试也从当前安装的 DSH 加载真实后端，只在临时目录创建会话，不会动真实数据。
 
 ## 可选配置
 
@@ -92,23 +95,22 @@ node test/client-smoke.mjs  # 假 ModuleLoader/React/Slots，验证 bundle 加�
 
 ## HTTP 接口（Host 半侧，供页面使用）
 
-新路径（推荐，要求 `Content-Type: application/json` 与确认头）：
+路由由 WebServer 以 `auth: 'required'` 保护；所有 purge 请求还要求
+`Content-Type: application/json` 与确认头：
 
 - `GET  /plugins/dsh-archived-sessions/list` — 归档清单与可删性预览（只读）
 - `POST /plugins/dsh-archived-sessions/purge` — `{ ids?|all?, dryRun?, confirm?, allowMissingLog? }`
   - 必须带 `x-dsh-archived-sessions-confirmation: purge`，否则 403
   - 错误 content-type 返回 415；请求体上限 128 KB（批量最多 500 个 id）
 
-历史裸路径 `/archived-sessions/list`、`/archived-sessions/purge` 仍然保留且不要求确认头，
-方便已加载的旧页面在整页刷新前继续工作；后续版本会移除。两条路由都经过
-`connection.requestRejection` 的浏览器信任栅栏（`connection` 按请求现取，不写进 `inject`，
-兼容晚注册该服务的宿主）。
+历史裸路径 `/archived-sessions/*` 已移除；浏览器端不再探测或回退旧路由。
+不依赖已被 DSH 移除的 `connection.requestRejection`。
 
 ## 兼容性
 
 | 项 | 要求 |
 | --- | --- |
-| DeepSeek Harness | `>=0.2.2-rc.1`（实测 0.2.2-rc.5） |
+| DeepSeek Harness | `^0.3.0-rc.4`（实测 0.3.0-rc.4） |
 | Node.js | `>=24.9`（DSH 自 0.2.1-rc.2 起不再支持 Node 22） |
 
 ## 已知限制

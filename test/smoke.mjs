@@ -12,7 +12,7 @@
  *   5) 非当前格式 → 拒绝且不迁移、不取句柄
  *   6) 仅清理注册表（日志已不存在）
  *   7) 路径穿越 id 被拒绝
- *   8) 新路由的确认头 / content-type 边界
+ *   8) 新路由的认证 / 确认头 / content-type 边界
  *   9) 归档集合为空时的 no-op
  */
 import assert from 'node:assert/strict'
@@ -68,7 +68,6 @@ const services = {
       return () => routes.delete(route.path)
     }
   },
-  connection: { requestRejection: () => undefined },
   storageDomain: {
     get: () => ({ global: { get: () => ({ archivedSessionIds: [...state.archived] }) } })
   },
@@ -187,11 +186,21 @@ async function call(pathname, method, body, options = {}) {
 
 const NEW = '/plugins/dsh-archived-sessions'
 const OLD = '/archived-sessions'
+const manifest = JSON.parse(await fsp.readFile(new URL('../package.json', import.meta.url), 'utf8'))
 
 let passed = 0
 function check(name, condition) {
   assert.ok(condition, `断言失败：${name}`)
   passed += 1
+}
+
+/* ── 0) 路由契约 ──────────────────────────────────────────────────────────── */
+console.log('0) 路由契约')
+{
+  check('版本门禁在顶层 engines.dsh', manifest.engines.dsh === '^0.3.0-rc.4' && manifest.dsh.engines === undefined)
+  check('只注册新路径', routes.size === 2 && routes.has(`${NEW}/list`) && routes.has(`${NEW}/purge`))
+  check('所有路由显式要求认证', [...routes.values()].every((route) => route.auth === 'required'))
+  check('旧裸路径已移除', !routes.has(`${OLD}/list`) && !routes.has(`${OLD}/purge`))
 }
 
 /* ── 1) 清单 ──────────────────────────────────────────────────────────────── */
@@ -208,7 +217,6 @@ console.log('1) 清单：状态与大小')
   check('pending 状态未知', byId['session-pending'].state === 'unknown')
   check('标题来自 sessionQuery', byId['session-aaa'].title === 'Title session-aaa')
   check('工作区索引', byId['session-aaa'].workspace && byId['session-aaa'].workspace.id === 'ws1')
-  check('旧路径同样可用', (await call(`${OLD}/list`, 'GET')).status === 200)
 }
 
 /* ── 2) dry-run ───────────────────────────────────────────────────────────── */
@@ -337,8 +345,7 @@ console.log('8) 新路由：确认头 / content-type')
   })
   check('真删缺 confirm → 400', missingConfirm.status === 400 && missingConfirm.json.code === 'missing-confirm')
 
-  const legacy = await call(`${OLD}/purge`, 'POST', { ids: ['session-bbb'], dryRun: true })
-  check('旧路由保持宽容', legacy.status === 200 && legacy.json.ok === true)
+  check('旧 purge 路径不存在', routes.get(`${OLD}/purge`) === undefined)
 }
 
 /* ── 9) 空集合 no-op ──────────────────────────────────────────────────────── */
